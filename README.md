@@ -28,7 +28,7 @@
 | **系统音频律动** | 原生 **Core Audio Process Tap** 直采系统输出，**无需 BlackHole 等虚拟声卡、不开麦克风** | 常需安装虚拟声卡或仅支持 Windows |
 | **QQ 音乐封面取色** | 被动只读监听 QQ 音乐本地缓存，**后台最小化切歌也能自动提取封面主色调** | 不支持 |
 | **屏幕氛围联动** | `ScreenCaptureKit` 32×18 超轻量采样，支持多显示器、分区映射、色温与叠色 | 极少支持 macOS 原生 Ambilight |
-| **AI 助手联动** | 原生支持 **Gemini / Claude Code / Codex CLI** 任务思考、12 格硬件进度条、完成涟漪与审批提醒 | 无 |
+| **AI 助手联动** | 原生支持 **Antigravity / Claude Code / Codex CLI / Gemini CLI** 思考流星、12 格实时进度条、完成涟漪与等待确认提醒 | 无 |
 
 ---
 
@@ -57,7 +57,7 @@
 
 ---
 
-### 3. AI 任务联动（Gemini / Claude / Codex / 终端任务）
+### 3. AI 任务联动（Antigravity / Claude Code / Codex / Gemini CLI）
 
 > **全局叠加层设计**：平时你可以照常开启音乐律动或屏幕氛围，AI 开始工作时仅在顶行叠加显示状态，任务完成或需要审批时全盘温柔提醒，随后自动无缝恢复原灯效。
 
@@ -82,7 +82,7 @@
   - `done`（任务完成）：整盘从中心绽放 2 轮翡翠绿 + 品牌色完成涟漪，默认 4 秒后自动淡回原灯效；
   - `waiting`（等待审批 / 确认）：四周琥珀金温和呼吸，提醒切回窗口确认；
   - `error`（执行报错）：警示红急促双闪。
-- **应用内一键接入**：点击按钮自动写入 **Claude Code Hooks**（`~/.claude/settings.json`）、**Codex CLI**（`~/.codex/config.toml`）、**Gemini CLI Hooks**（`~/.gemini/settings.json`）并安装命令行工具 `~/.local/bin/aula-f75-glow`。
+- **应用内一键接入**：点击按钮自动写入 **Antigravity Hooks**（`~/.gemini/config/hooks.json`，支持思考流星、`update_steps` 自动驱动 12 格进度条、`ask_question` 琥珀金等待提醒与完成/报错自动响应）、**Claude Code Hooks**（`~/.claude/settings.json`）、**Codex CLI**（`~/.codex/config.toml`）、**Gemini CLI Hooks**（`~/.gemini/settings.json`），并安装命令行工具 `~/.local/bin/aula-f75-glow`（直连本机端口，不受系统代理干扰）。
 
 ---
 

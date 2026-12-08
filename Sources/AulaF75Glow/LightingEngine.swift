@@ -58,7 +58,7 @@ final class LightingEngine: ObservableObject {
     @Published var aiServerHasError: Bool = false
     @Published var aiEventLog: [AIEventLogItem] = []
     @Published var aiHookMessage: String?
-    @Published var hookStatus: (cli: Bool, claude: Bool, codex: Bool, gemini: Bool) = (false, false, false, false)
+    @Published var hookStatus: (cli: Bool, antigravity: Bool, claude: Bool, codex: Bool, gemini: Bool) = (false, false, false, false, false)
 
     // AI Simulator controls in UI
     @Published var simAgent: AIAgentKind = .gemini
@@ -340,6 +340,15 @@ final class LightingEngine: ObservableObject {
             refreshHookStatus()
         } catch {
             aiHookMessage = "安装失败：\(error.localizedDescription)"
+        }
+    }
+
+    func installAntigravityHooks() {
+        do {
+            aiHookMessage = try AISyncEngine.installAntigravityHooks()
+            refreshHookStatus()
+        } catch {
+            aiHookMessage = "配置 Antigravity Hooks 失败：\(error.localizedDescription)"
         }
     }
 
@@ -788,8 +797,18 @@ final class LightingEngine: ObservableObject {
 
         case .progress:
             let filled = (max(0, min(100, event.progress)) / 100.0) * Double(Self.progressKeyIDs.count)
+            let pingPong = 0.5 - 0.5 * cos(t * 3.4)
+            let scanPos = pingPong * 12.0
+            let row0IDs = ["esc"] + Self.fRowKeyIDs
             for key in F75Layout.allKeys {
-                if let pIdx = Self.progressKeyIDs.firstIndex(of: key.id) {
+                if let idx = row0IDs.firstIndex(of: key.id) {
+                    // Subtle live comet on Esc..F12 so active progress feels alive
+                    let d = Double(idx) - scanPos
+                    let core = exp(-d * d * 0.45)
+                    let halo = exp(-d * d * 0.16)
+                    let tailCol = RGBColor.lerp(c1.scaled(by: 0.10), c2, t: halo * 0.85)
+                    frame[key.led] = RGBColor.lerp(tailCol, .white, t: core * 0.85)
+                } else if let pIdx = Self.progressKeyIDs.firstIndex(of: key.id) {
                     let slot = Double(pIdx)
                     if slot + 1.0 <= filled {
                         frame[key.led] = RGBColor.lerp(c1, c2, t: slot / 11.0)

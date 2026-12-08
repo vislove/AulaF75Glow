@@ -105,7 +105,7 @@ struct AIEventLogItem: Identifiable, Sendable {
 }
 
 /// Hosts a localhost-only HTTP trigger server (127.0.0.1:17575), watches ~/.aula-f75-glow/ai_status.json,
-/// and provides safe one-click hook installation for Claude Code, Codex CLI, Gemini CLI, and shell scripts.
+/// and provides safe one-click hook installation for Antigravity, Claude Code, Codex CLI, Gemini CLI, and shell scripts.
 final class AISyncEngine: @unchecked Sendable {
     static let port: UInt16 = 17575
     private let queue = DispatchQueue(label: "com.aulaf75.glow.aisync", qos: .utility)
@@ -307,6 +307,11 @@ final class AISyncEngine: @unchecked Sendable {
             .appendingPathComponent(".local/bin/aula-f75-glow")
     }
 
+    static var antigravityHookScriptURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".local/bin/aula-f75-glow-agy")
+    }
+
     @discardableResult
     static func installCLIHelper() throws -> String {
         let binDir = cliScriptURL.deletingLastPathComponent()
@@ -324,7 +329,7 @@ final class AISyncEngine: @unchecked Sendable {
         TITLE="${4:-}"
 
         if [ "$STATE" = "clear" ] || [ "$STATE" = "idle" ]; then
-          curl -fsS --max-time 0.6 "http://127.0.0.1:17575/ai/clear" >/dev/null 2>&1 || true
+          curl --noproxy '*' -fsS --max-time 0.6 "http://127.0.0.1:17575/ai/clear" >/dev/null 2>&1 || true
           exit 0
         fi
 
@@ -339,7 +344,7 @@ final class AISyncEngine: @unchecked Sendable {
         print(json.dumps(d, ensure_ascii=False))
         ' "$STATE" "$AGENT" "$PROGRESS" "$TITLE")
 
-        curl -fsS --max-time 0.6 -X POST -H "Content-Type: application/json" -d "$PAYLOAD" "http://127.0.0.1:17575/ai" >/dev/null 2>&1 || {
+        curl --noproxy '*' -fsS --max-time 0.6 -X POST -H "Content-Type: application/json" -d "$PAYLOAD" "http://127.0.0.1:17575/ai" >/dev/null 2>&1 || {
           mkdir -p "$HOME/.aula-f75-glow"
           printf '%s' "$PAYLOAD" > "$HOME/.aula-f75-glow/ai_status.json"
         }
@@ -347,6 +352,253 @@ final class AISyncEngine: @unchecked Sendable {
         try script.write(to: cliScriptURL, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cliScriptURL.path)
         return cliScriptURL.path
+    }
+
+    /// Safely installs Antigravity lifecycle hooks in ~/.gemini/config/hooks.json with a fast direct-socket adapter.
+    static func installAntigravityHooks() throws -> String {
+        _ = try installCLIHelper()
+        let binDir = antigravityHookScriptURL.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: binDir, withIntermediateDirectories: true)
+
+        let adapterScript = #"""
+        #!/usr/bin/python3
+        """AULA F75 Glow — Antigravity Lifecycle Hook Adapter.
+
+        Reads Antigravity hook JSON from stdin, pushes live lighting state directly to
+        the local AULA F75 Glow daemon (127.0.0.1:17575) via a direct TCP socket
+        (bypassing system proxies/DNS), and prints a valid hook JSON response on stdout.
+        """
+
+        import json
+        import os
+        import socket
+        import sys
+        import time
+
+        STATE_FILE = "/tmp/aula-f75-glow-agy-state.json"
+        HOST = "127.0.0.1"
+        PORT = 17575
+
+
+        def load_state():
+            try:
+                with open(STATE_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    if isinstance(data, dict):
+                        return data
+            except Exception:
+                pass
+            return {}
+
+
+        def save_state(state):
+            try:
+                tmp = f"{STATE_FILE}.{os.getpid()}.tmp"
+                with open(tmp, "w", encoding="utf-8") as f:
+                    json.dump(state, f)
+                os.replace(tmp, STATE_FILE)
+            except Exception:
+                pass
+
+
+        def send_http(method, path, payload=None):
+            try:
+                body = b""
+                headers = f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{PORT}\r\nConnection: close\r\n"
+                if payload is not None:
+                    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                    headers += f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n"
+                req = headers.encode("ascii") + b"\r\n" + body
+                with socket.create_connection((HOST, PORT), timeout=0.15) as sock:
+                    sock.settimeout(0.15)
+                    sock.sendall(req)
+                    sock.recv(128)
+            except Exception:
+                pass
+
+
+        def send_event(payload):
+            send_http("POST", "/ai", payload)
+
+
+        def send_clear():
+            send_http("GET", "/ai/clear")
+
+
+        def main():
+            raw = sys.stdin.read()
+            try:
+                data = json.loads(raw) if raw.strip() else {}
+            except Exception:
+                data = {}
+
+            event = data.get("hookEventName", "")
+            conv_id = data.get("conversationId", "default")
+            now = time.time()
+            out = {}
+
+            if event == "PreInvocation":
+                st = load_state()
+                entry = st.get(conv_id)
+                if (
+                    isinstance(entry, dict)
+                    and (now - entry.get("ts", 0)) < 180
+                    and 0 < entry.get("progress", 0) < 100
+                ):
+                    send_event(
+                        {
+                            "agent": "gemini",
+                            "state": "progress",
+                            "progress": entry["progress"],
+                            "title": entry.get("title", "Antigravity 执行中"),
+                        }
+                    )
+                else:
+                    send_event(
+                        {
+                            "agent": "gemini",
+                            "state": "working",
+                            "title": "Antigravity 思考中",
+                        }
+                    )
+
+            elif event == "PreToolUse":
+                out = {"decision": "allow"}
+                tool = data.get("toolCall") or {}
+                if tool.get("name") == "ask_question":
+                    send_event(
+                        {
+                            "agent": "gemini",
+                            "state": "waiting",
+                            "title": "Antigravity 等待回复",
+                        }
+                    )
+
+            elif event == "PostToolUse":
+                tool = data.get("toolCall") or {}
+                name = tool.get("name", "")
+                if name == "ask_question":
+                    send_event(
+                        {
+                            "agent": "gemini",
+                            "state": "working",
+                            "title": "Antigravity 思考中",
+                        }
+                    )
+                elif name == "update_steps":
+                    args = tool.get("args") or {}
+                    steps = args.get("steps") or []
+                    if isinstance(steps, list) and len(steps) > 0:
+                        total = len(steps)
+                        done = sum(
+                            1
+                            for s in steps
+                            if isinstance(s, dict)
+                            and s.get("status") in ("done", "skipped")
+                        )
+                        pct = round((done / total) * 100.0, 1)
+                        st = load_state()
+                        if 0 < done < total:
+                            title = f"Antigravity 进度 {done}/{total}"
+                            st[conv_id] = {"progress": pct, "title": title, "ts": now}
+                            save_state(st)
+                            send_event(
+                                {
+                                    "agent": "gemini",
+                                    "state": "progress",
+                                    "progress": pct,
+                                    "title": title,
+                                }
+                            )
+                        elif done >= total:
+                            st.pop(conv_id, None)
+                            save_state(st)
+                            send_event(
+                                {
+                                    "agent": "gemini",
+                                    "state": "progress",
+                                    "progress": 100,
+                                    "title": f"Antigravity 进度 {total}/{total}",
+                                }
+                            )
+
+            elif event == "Stop":
+                out = {"decision": "allow"}
+                st = load_state()
+                if conv_id in st:
+                    st.pop(conv_id, None)
+                    save_state(st)
+                reason = data.get("terminationReason", "")
+                err = data.get("error", "")
+                fully_idle = data.get("fullyIdle", True)
+                if reason == "ERROR" or (isinstance(err, str) and err.strip()):
+                    send_event(
+                        {
+                            "agent": "gemini",
+                            "state": "error",
+                            "title": "Antigravity 执行异常",
+                        }
+                    )
+                elif reason == "USER_CANCELED":
+                    send_clear()
+                elif fully_idle is not False:
+                    send_event(
+                        {
+                            "agent": "gemini",
+                            "state": "done",
+                            "title": "Antigravity 任务完成",
+                        }
+                    )
+
+            sys.stdout.write(json.dumps(out))
+
+
+        if __name__ == "__main__":
+            main()
+        """#
+        try adapterScript.write(to: antigravityHookScriptURL, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: antigravityHookScriptURL.path)
+
+        let configDir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".gemini/config", isDirectory: true)
+        try FileManager.default.createDirectory(at: configDir, withIntermediateDirectories: true)
+        let hooksURL = configDir.appendingPathComponent("hooks.json")
+
+        var root: [String: Any] = [:]
+        if let existing = try? Data(contentsOf: hooksURL),
+           let obj = try? JSONSerialization.jsonObject(with: existing) as? [String: Any] {
+            root = obj
+        }
+
+        let cmd = antigravityHookScriptURL.path
+        let handler: [String: Any] = [
+            "type": "command",
+            "command": cmd,
+            "timeout": 5,
+        ]
+        root["aula-f75-glow"] = [
+            "PreInvocation": [handler],
+            "PreToolUse": [
+                [
+                    "matcher": "ask_question",
+                    "hooks": [handler],
+                ]
+            ],
+            "PostToolUse": [
+                [
+                    "matcher": "update_steps|ask_question",
+                    "hooks": [handler],
+                ]
+            ],
+            "Stop": [handler],
+        ]
+
+        let out = try JSONSerialization.data(
+            withJSONObject: root,
+            options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        )
+        try out.write(to: hooksURL, options: .atomic)
+        return "已自动写入 Antigravity Hooks（~/.gemini/config/hooks.json）"
     }
 
     /// Safely installs non-destructive Claude Code hooks in ~/.claude/settings.json.
@@ -386,7 +638,7 @@ final class AISyncEngine: @unchecked Sendable {
         }
 
         root["hooks"] = hooks
-        let out = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
+        let out = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         try out.write(to: settingsURL, options: .atomic)
         return "已自动写入 Claude Code Hooks（~/.claude/settings.json）"
     }
@@ -457,18 +709,20 @@ final class AISyncEngine: @unchecked Sendable {
         }
 
         root["hooks"] = hooks
-        let out = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
+        let out = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         try out.write(to: settingsURL, options: .atomic)
         return "已自动写入 Gemini CLI Hooks（~/.gemini/settings.json）"
     }
 
-    static func hookStatusSummary() -> (cli: Bool, claude: Bool, codex: Bool, gemini: Bool) {
+    static func hookStatusSummary() -> (cli: Bool, antigravity: Bool, claude: Bool, codex: Bool, gemini: Bool) {
         let fm = FileManager.default
         let home = fm.homeDirectoryForCurrentUser
         let cli = fm.isExecutableFile(atPath: cliScriptURL.path)
+        let agyHooks = ((try? String(contentsOf: home.appendingPathComponent(".gemini/config/hooks.json"), encoding: .utf8)) ?? "").contains("aula-f75-glow")
+        let antigravity = agyHooks && fm.isExecutableFile(atPath: antigravityHookScriptURL.path)
         let claude = ((try? String(contentsOf: home.appendingPathComponent(".claude/settings.json"), encoding: .utf8)) ?? "").contains("aula-f75-glow")
         let codex = ((try? String(contentsOf: home.appendingPathComponent(".codex/config.toml"), encoding: .utf8)) ?? "").contains("aula-f75-glow")
         let gemini = ((try? String(contentsOf: home.appendingPathComponent(".gemini/settings.json"), encoding: .utf8)) ?? "").contains("aula-f75-glow")
-        return (cli, claude, codex, gemini)
+        return (cli, antigravity, claude, codex, gemini)
     }
 }

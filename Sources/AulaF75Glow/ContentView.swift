@@ -693,9 +693,12 @@ struct ContentView: View {
                 }
             }
 
-            StudioSection(title: "一键接入本机 AI 工具（Claude Code / Codex / Gemini CLI / 终端）") {
+            StudioSection(title: "一键接入本机 AI 工具（Antigravity / Claude Code / Codex / Gemini CLI）") {
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 10) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 152), spacing: 8)], alignment: .leading, spacing: 8) {
+                        hookButton(title: "配置 Antigravity", installed: engine.hookStatus.antigravity) {
+                            engine.installAntigravityHooks()
+                        }
                         hookButton(title: "配置 Claude Code", installed: engine.hookStatus.claude) {
                             engine.installClaudeHooks()
                         }
@@ -708,7 +711,6 @@ struct ContentView: View {
                         hookButton(title: "安装 aula-f75-glow 命令", installed: engine.hookStatus.cli) {
                             engine.installCLIOnly()
                         }
-                        Spacer()
                     }
 
                     if let msg = engine.aiHookMessage {
