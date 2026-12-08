@@ -131,7 +131,7 @@ struct KeyboardCanvasView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(height: 256)
+        .frame(height: 296)
     }
 
     private func computeUnit(availableWidth: CGFloat) -> CGFloat {
